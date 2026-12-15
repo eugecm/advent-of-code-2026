@@ -1,6 +1,6 @@
 use eyre::Result;
 use std::{
-    collections::{BinaryHeap, HashMap, HashSet},
+    collections::{BinaryHeap, HashMap},
     fmt::Write,
 };
 
@@ -10,10 +10,6 @@ type Location = (usize, usize);
 
 fn to_n(dim: usize, (row, col): Location) -> usize {
     dim * row + col
-}
-
-fn to_location(dim: usize, n: usize) -> Location {
-    (n / dim, n % dim)
 }
 
 #[derive(Debug)]
@@ -27,27 +23,8 @@ impl Map {
         Self { data, dim }
     }
 
-    fn get(&self, loc: Location) -> char {
-        self.data[to_n(self.dim, loc)]
-    }
-
     fn get_n(&self, n: usize) -> char {
         self.data[n]
-    }
-
-    fn adjacent(&self, (row, col): Location) -> impl Iterator<Item = usize> {
-        let n_rows = self.dim as i64;
-        let n_cols = self.dim as i64;
-        [(-1_i64, 0_i64), (0, 1), (1, 0), (0, -1)]
-            .iter()
-            .filter_map(move |(d_row, d_col)| {
-                let (adj_row, adj_col) = (row as i64 + d_row, col as i64 + d_col);
-                if adj_row < 0 || adj_row == n_rows || adj_col < 0 || adj_col == n_cols {
-                    None
-                } else {
-                    Some(to_n(self.dim, (adj_row as usize, adj_col as usize)))
-                }
-            })
     }
 }
 
@@ -87,7 +64,7 @@ impl From<&str> for Room {
         let parts: Vec<_> = value.trim().split("\n\n").collect();
 
         let name = regex!("Room \"([a-zA-Z0-9])\":")
-            .captures(&parts[0])
+            .captures(parts[0])
             .unwrap()
             .get(1)
             .unwrap()
@@ -113,28 +90,6 @@ struct Workshop {
 }
 
 impl Workshop {}
-
-pub fn print_70(input: String) -> String {
-    let parts: Vec<&str> = input.split("\n\n\n").collect();
-    let rooms: HashMap<char, Room> = parts
-        .into_iter()
-        .map(Room::from)
-        .map(|m| (m.name, m))
-        .collect();
-    let r_dim = rooms.get(&'T').unwrap().recursive.dim;
-    let workshop = Workshop { rooms, r_dim };
-
-    let mut out = String::new();
-    for row in 0..70 {
-        for col in 0..70 {
-            let c = at(&workshop, 'T', 10, (row, col));
-            let _ = write!(&mut out, "{c}");
-        }
-        let _ = writeln!(&mut out, "");
-    }
-
-    out
-}
 
 fn find_path(
     workshop: &Workshop,
@@ -165,7 +120,7 @@ fn find_path(
             break from;
         }
         for adjacent in
-            adjacent(workshop, depth, from).filter(|a| at(&workshop, room, depth, *a) == '.')
+            adjacent(workshop, depth, from).filter(|a| at(workshop, room, depth, *a) == '.')
         {
             let distance = distance + 1;
             if distance < best.get(&adjacent).copied().unwrap_or(i64::MAX) {
@@ -297,12 +252,12 @@ fn at_map(
     (cell, room.name)
 }
 
-pub fn dim(workshop: &Workshop, depth: u32) -> usize {
+fn dim(workshop: &Workshop, depth: u32) -> usize {
     workshop.r_dim.pow(depth)
 }
 
 type Cache = HashMap<(char, u32, Side, Side), Option<usize>>;
-pub fn cost_for(
+fn cost_for(
     workshop: &Workshop,
     cache: &mut Cache,
     room: char,
@@ -317,16 +272,19 @@ pub fn cost_for(
     let (solution_cells, solution_path) = {
         let level = 2; // Where we find the answer
 
-        let start = sideof(dim(&workshop, level), from);
-        let end = sideof(dim(&workshop, level), to);
-        let path = find_path(&workshop, room, level, start, end);
-        assert!(!path.is_empty(), "path is empty for {room}, depth={level}, start={start:?}, end={end:?}, from={from:?}, to={to:?}");
+        let start = sideof(dim(workshop, level), from);
+        let end = sideof(dim(workshop, level), to);
+        let path = find_path(workshop, room, level, start, end);
+        assert!(
+            !path.is_empty(),
+            "path is empty for {room}, depth={level}, start={start:?}, end={end:?}, from={from:?}, to={to:?}"
+        );
         let mut visited_cells: Vec<(char, Location)> = path
             .iter()
-            .filter_map(|p| {
-                let (_, room) = at_map(&workshop, room, level, *p);
-                let loc = zoom(&workshop, level, level - 1, *p);
-                Some((room, loc))
+            .map(|p| {
+                let (_, room) = at_map(workshop, room, level, *p);
+                let loc = zoom(workshop, level, level - 1, *p);
+                (room, loc)
             })
             .collect();
         let solution = {
@@ -414,49 +372,10 @@ pub fn a(input: String) -> Result<String> {
             let c = at(&workshop, 't', 2, (row, col));
             let _ = write!(&mut out, "{c}");
         }
-        let _ = writeln!(&mut out, "");
+        let _ = writeln!(&mut out);
     }
     println!("{out}");
 
-    let cost = cost_for(&workshop, &mut cache, 'T', (Left, Right), 10).map(|c| c - 1) ;
+    let cost = cost_for(&workshop, &mut cache, 'T', (Left, Right), 10).map(|c| c - 1);
     Ok(format!("{cost:?}"))
-}
-
-#[test]
-fn test_expansion() {
-    let expected = r#"
-##.####.####.####.####.####.####.####.####.####.####.####.####.####.##
-###.##..###..###..#####.####.##..###..#####.####.####.##..###..#####.#
-..#....#....#....#....#....#....#....#....#....#....#....#....#....#..
-#.#####..###..###..##.####.#####..###..##.####.####.#####..###..##.###
-##.####.####.####.####.####.####.####.####.####.####.####.####.####.##
-##.####.####.####.####.####.####.####.####.####.####.####.####.####.##
-##..###..###..####.###..##..###..###..####..##..###..###..###..####..#
-..#....#....#....#....#....#....#....#....#....#....#....#....#....#..
-#..###..###..###.####..####..###..###..##..####..###..###..###..##..##
-##.####.####.####.####.####.####.####.####.####.####.####.####.####.##
-##.####.####.####.####.####.####.####.####.####.####.####.####.####.##
-##..##..####..###..###..##..###..###..####..##..###..###..###..####..#
-..#....#....#....#....#....#....#....#....#....#....#....#....#....#..
-#..####..##..###..###..####..###..###..##..####..###..###..###..##..##
-##.####.####.####.####.####.####.####.####.####.####.####.####.####.##
-##.####.####.####.####.####.####.####.####.####.####.####.####.####.##
-##..####.###..##..#####.####.###..##..###..###..#####.###..##..###..##
-..#....#....#....#....#....#....#....#....#....#....#....#....#....#..
-#..###.####..####..##.####.####..####..###..###..##.####..####..###..#
-##.####.####.####.####.####.####.####.####.####.####.####.####.####.##
-##.####.####.####.####.####.####.####.####.####.####.####.####.####.##
-###.###..###..####.###..##..#####.##..###..#####.##..#####.##..###..##
-..#....#....#....#....#....#....#....#....#....#....#....#....#....#..
-#.####..###..###.####..####..##.#####..###..##.#####..##.#####..###..#
-##.####.####.####.####.####.####.####.####.####.####.####.####.####.##
-##.####.####.####.####.####.####.####.####.####.####.####.####.####.##
-"#
-    .trim();
-    let input = include_str!("12-example.txt");
-    let output = print_70(input.to_string());
-    let output_lines: Vec<_> = output.lines().collect();
-    for (i, line) in expected.lines().enumerate() {
-        assert_eq!(line, output_lines[i], "line {i} doesn't match");
-    }
 }

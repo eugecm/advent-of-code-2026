@@ -1,4 +1,4 @@
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::HashMap;
 
 use regex::regex;
 
@@ -10,53 +10,12 @@ enum Cond {
     LessThan(i64),
 }
 
-impl Cond {
-    fn eval(&self, x: i64) -> bool {
-        match self {
-            Cond::GreaterThan(rhs) => x > *rhs,
-            Cond::LessThan(rhs) => x < *rhs,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Instruction {
     AccPlusX(i64),
     AccPlusXIf(i64, Cond),
     XMinusAcc(i64),
     XMinusAccIf(i64, Cond),
-}
-
-impl Instruction {
-    fn solve(&self, output: i64) -> Vec<i64> {
-        match self {
-            Instruction::AccPlusX(x) => vec![output - x],
-            Instruction::AccPlusXIf(x, _) => vec![output - x, output],
-            Instruction::XMinusAcc(x) => vec![x - output],
-            Instruction::XMinusAccIf(x, _) => vec![output - x, output],
-        }
-    }
-
-    fn eval(&self, current: i64, prev: i64) -> bool {
-        match self {
-            Instruction::AccPlusX(x) => current == prev + x,
-            Instruction::AccPlusXIf(x, cond) => {
-                if cond.eval(prev) {
-                    current == prev + x
-                } else {
-                    current == prev
-                }
-            }
-            Instruction::XMinusAcc(x) => current == x - prev,
-            Instruction::XMinusAccIf(x, cond) => {
-                if cond.eval(prev) {
-                    current == x - prev
-                } else {
-                    current == prev
-                }
-            }
-        }
-    }
 }
 
 fn apply(r: R, instruction: &Instruction) -> Vec<R> {
@@ -132,7 +91,7 @@ impl R {
     fn keep_over(&self, filter: i64) -> Option<Self> {
         // I want numbers over the filter
         if filter > self.max {
-            return None;
+            None
         } else if self.min > filter {
             Some(*self)
         } else {
@@ -149,7 +108,7 @@ impl R {
     fn keep_under(&self, filter: i64) -> Option<Self> {
         // I want numbers under the filter
         if filter < self.min {
-            return None;
+            None
         } else if filter > self.max {
             Some(*self)
         } else {
@@ -168,7 +127,13 @@ impl R {
     }
 }
 
-fn solve_rec(cache: &mut HashMap<(usize, R), usize>, output: i64, prev: R, instructions: &[Instruction], i: usize) -> usize {
+fn solve_rec(
+    cache: &mut HashMap<(usize, R), usize>,
+    output: i64,
+    prev: R,
+    instructions: &[Instruction],
+    i: usize,
+) -> usize {
     if let Some(total) = cache.get(&(i, prev)) {
         return *total;
     }
@@ -179,10 +144,10 @@ fn solve_rec(cache: &mut HashMap<(usize, R), usize>, output: i64, prev: R, instr
         }
         return 0;
     }
-    
+
     let mut total = 0;
     for next_acc in apply(prev, &instructions[i]) {
-        total += solve_rec(cache, output, next_acc, instructions, i+1);
+        total += solve_rec(cache, output, next_acc, instructions, i + 1);
     }
 
     cache.insert((i, prev), total);
@@ -192,63 +157,6 @@ fn solve_rec(cache: &mut HashMap<(usize, R), usize>, output: i64, prev: R, instr
 fn solve(output: i64, instructions: &[Instruction]) -> usize {
     let mut cache = HashMap::new();
     solve_rec(&mut cache, output, R::new(), instructions, 0)
-}
-
-fn solve_dfs(output: i64, instructions: &[Instruction]) -> usize {
-    let mut to_visit = Vec::new();
-    to_visit.push((R::new(), 0));
-
-    let mut total = 0;
-    while !to_visit.is_empty() {
-        let (prev, i) = to_visit.pop().unwrap();
-        for next_acc in apply(prev, &instructions[i]) {
-            if next_acc.min > next_acc.max {
-                panic!(
-                    "applying {:?} to {prev:?} got {next_acc:?}",
-                    &instructions[i]
-                );
-            }
-            if i == instructions.len() - 1 {
-                if next_acc.contains(output) {
-                    total += 1;
-                    if total % 1_000_000_000 == 0 {
-                        println!("discovered: {total}");
-                    }
-                }
-            } else {
-                to_visit.push((next_acc, i + 1));
-            }
-        }
-    }
-    total
-}
-
-//     10_000_000_000_000 low
-//    100_000_000_000_000 ?
-//  1_000_000_000_000_000 high
-
-fn solve_bfs(output: i64, instructions: &[Instruction]) -> usize {
-    let mut to_visit = VecDeque::new();
-
-    to_visit.push_back(R::new());
-
-    for (i, instruction) in instructions.iter().enumerate() {
-        println!("at {i}:  there are {} instructions", to_visit.len());
-        for _ in 0..to_visit.len() {
-            let prev = to_visit
-                .pop_front()
-                .expect("popped but no more items left?");
-            for next_acc in apply(prev, instruction) {
-                if next_acc.min > next_acc.max {
-                    panic!("applying {instruction:?} to {prev:?} got {next_acc:?}");
-                }
-                to_visit.push_back(next_acc);
-            }
-        }
-    }
-    // println!("ranges ({}): {to_visit:?}", to_visit.len());
-
-    to_visit.iter().filter(|r| r.contains(output)).count()
 }
 
 fn parse(input: &str) -> Instruction {

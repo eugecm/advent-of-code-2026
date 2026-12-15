@@ -1,5 +1,6 @@
 use std::{
-    collections::{BTreeSet, BinaryHeap, HashMap, HashSet}, fmt::{Display, Write},
+    collections::{BTreeSet, BinaryHeap, HashMap, HashSet},
+    fmt::{Display, Write},
 };
 
 use eyre::Result;
@@ -95,10 +96,17 @@ impl Circuit {
         let mut by_type = HashMap::<Tile, BTreeSet<Location>>::default();
         for row in 0..size {
             for col in 0..size {
-                by_type.entry(grid[row][col]).or_default().insert((row,col));
+                by_type
+                    .entry(grid[row][col])
+                    .or_default()
+                    .insert((row, col));
             }
         }
-        Self { grid, by_type, size }
+        Self {
+            grid,
+            by_type,
+            size,
+        }
     }
 
     fn get(&self, (row, col): Location) -> Tile {
@@ -107,8 +115,8 @@ impl Circuit {
 
     fn set(&mut self, (row, col): Location, tile: Tile) {
         let old = self.grid[row][col];
-        self.by_type.entry(old).or_default().remove(&(row,col));
-        self.by_type.entry(tile).or_default().insert((row,col));
+        self.by_type.entry(old).or_default().remove(&(row, col));
+        self.by_type.entry(tile).or_default().insert((row, col));
         self.grid[row][col] = tile;
     }
 
@@ -146,21 +154,15 @@ impl Circuit {
         let to = self.get(t);
 
         if t.is_right_of(&here) {
-            to == Trace(Horizontal)
-                || to == Trace(AboveLeftCorner)
-                || to == Trace(BelowLeftCorner)
+            to == Trace(Horizontal) || to == Trace(AboveLeftCorner) || to == Trace(BelowLeftCorner)
         } else if t.is_left_of(&here) {
             to == Trace(Horizontal)
                 || to == Trace(AboveRightCorner)
                 || to == Trace(BelowRightCorner)
         } else if t.is_below(&here) {
-            to == Trace(Vertical)
-                || to == Trace(AboveLeftCorner)
-                || to == Trace(AboveRightCorner)
+            to == Trace(Vertical) || to == Trace(AboveLeftCorner) || to == Trace(AboveRightCorner)
         } else if t.is_above(&here) {
-            to == Trace(Vertical)
-                || to == Trace(BelowLeftCorner)
-                || to == Trace(BelowRightCorner)
+            to == Trace(Vertical) || to == Trace(BelowLeftCorner) || to == Trace(BelowRightCorner)
         } else {
             panic!("can't happen");
         }
@@ -246,14 +248,18 @@ impl Circuit {
 
     fn first_damaged(&self) -> Option<Location> {
         let mut heap = BinaryHeap::new();
-        let unknowns = self.by_type.get(&Tile::Unknown).unwrap(); 
+        let unknowns = self.by_type.get(&Tile::Unknown).unwrap();
         for location in unknowns {
-            let total_connectable = self.adjacent(*location).filter(|adj| self.can_connect(*location, *adj)).count();
+            let total_connectable = self
+                .adjacent(*location)
+                .filter(|adj| self.can_connect(*location, *adj))
+                .count();
             if total_connectable == 2 {
                 return Some(*location);
             }
             let center = self.size / 2;
-            let distance = (location.0 as i64 - center as i64).abs() + (location.1 as i64 - center as i64).abs();
+            let distance = (location.0 as i64 - center as i64).abs()
+                + (location.1 as i64 - center as i64).abs();
             heap.push((distance, *location));
         }
         heap.pop().map(|(_, location)| location)
@@ -359,7 +365,12 @@ impl Circuit {
     }
 }
 
-fn heuristic_sort(_circuit: &Circuit, current: Location, previous: Location, mut candidates: Vec<Tile>) -> Vec<Tile> {
+fn heuristic_sort(
+    _circuit: &Circuit,
+    current: Location,
+    previous: Location,
+    mut candidates: Vec<Tile>,
+) -> Vec<Tile> {
     // We're "pulled" to the top
     if previous.is_above(&current) {
         candidates.reverse();
@@ -398,10 +409,11 @@ fn populate(mut circuit: Circuit) -> Circuit {
             for j in 0..circuit.size {
                 let tile = circuit.get((i, j));
                 if tile == Tile::Unknown
-                    && let Some(t) = circuit.deduce_one((i, j)) {
-                        circuit.set((i, j), t);
-                        changes += 1;
-                    }
+                    && let Some(t) = circuit.deduce_one((i, j))
+                {
+                    circuit.set((i, j), t);
+                    changes += 1;
+                }
             }
         }
     }
@@ -419,7 +431,10 @@ fn backtrack(
         return true;
     }
 
-    let nearby: Vec<Location> = circuit.adjacent(here).filter(|adj| circuit.can_connect(here, *adj)).collect();
+    let nearby: Vec<Location> = circuit
+        .adjacent(here)
+        .filter(|adj| circuit.can_connect(here, *adj))
+        .collect();
     let candidates = if nearby.len() == 1 {
         heuristic_sort(circuit, here, nearby[0], circuit.deduce_tile(here))
     } else {
@@ -485,13 +500,8 @@ fn backtrack(
             pending.insert(here);
             return false;
         };
-        
-        let found = backtrack(
-            circuit,
-            pending,
-            max_len_circuit,
-            next,
-        );
+
+        let found = backtrack(circuit, pending, max_len_circuit, next);
         if found {
             return true;
         }

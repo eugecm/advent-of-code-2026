@@ -84,7 +84,8 @@ pub fn get_2026(
                 position_of.insert(*elem, (row, col));
             }
 
-            if position_of.len() == needles.len() { // We found everything
+            if position_of.len() == needles.len() {
+                // We found everything
                 break;
             }
         }

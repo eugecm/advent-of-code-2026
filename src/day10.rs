@@ -158,7 +158,7 @@ impl Display for Map {
                 }
                 f.write_char(c)?;
             }
-            println!();
+            writeln!(f).unwrap();
         }
         Ok(())
     }
@@ -179,7 +179,7 @@ impl<T> Eq for State<T> {}
 
 impl<T> PartialOrd for State<T> {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        self.score.partial_cmp(&other.score)
+        Some(self.cmp(other))
     }
 }
 
